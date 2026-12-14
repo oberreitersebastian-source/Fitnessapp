@@ -1332,6 +1332,7 @@ html, body {
         <label class="focus-pill" id="fpill-chest"><input type="checkbox" id="focusChest" onchange="generateWorkout()">🫁 Brust</label>
         <label class="focus-pill" id="fpill-shoulders"><input type="checkbox" id="focusShoulders" onchange="generateWorkout()">🏔️ Schultern</label>
         <label class="focus-pill" id="fpill-arms"><input type="checkbox" id="focusArms" onchange="generateWorkout()">💪 Arme</label>
+        <label class="focus-pill" id="fpill-core"><input type="checkbox" id="focusCore" onchange="generateWorkout()">🔥 Core</label>
         <label class="focus-pill" id="fpill-stretch"><input type="checkbox" id="focusStretching" onchange="generateWorkout()">🧘 Stretching</label>
       </div>
 
@@ -1362,6 +1363,7 @@ html, body {
         <button onclick="filterAddEx('chest')" id="addExFilter-chest" class="focus-pill" style="font-size:12px;">🫁 Brust</button>
         <button onclick="filterAddEx('shoulders')" id="addExFilter-shoulders" class="focus-pill" style="font-size:12px;">🏔️ Schultern</button>
         <button onclick="filterAddEx('arms')" id="addExFilter-arms" class="focus-pill" style="font-size:12px;">💪 Arme</button>
+        <button onclick="filterAddEx('core')" id="addExFilter-core" class="focus-pill" style="font-size:12px;">🔥 Core</button>
         <button onclick="filterAddEx('stretching')" id="addExFilter-stretching" class="focus-pill" style="font-size:12px;">🧘 Stretching</button>
       </div>
 
@@ -1867,6 +1869,35 @@ const MESO_PLANS = [
                 sets_mev: [3,3,3,3], sets_mrv: [5,5,5,5]
             }
         ]
+    },
+    {
+        id: 'calisthenics_wholebody',
+        name: 'Calisthenics + Whole Body',
+        emoji: '🤸',
+        description: '3 Tage Pull / Push / Legs mit Zusatzgewicht, Core in jeder Einheit',
+        daysPerWeek: 3,
+        mesoWeeks: 5,
+        color: 'var(--gold)',
+        sessions: [
+            {
+                name: 'Tag A — Pull',
+                groups: ['back', 'core'],
+                exercises: ['Weighted Pull-ups', 'Inverted Row (Langhantel am Rack)', 'Weighted Chin-up', 'Cable Face Pull (Rope)', 'Hanging Leg Raise'],
+                sets_mev: [3,3,2,2,2], sets_mrv: [5,5,3,4,4]
+            },
+            {
+                name: 'Tag B — Push',
+                groups: ['chest', 'shoulders', 'core'],
+                exercises: ['Weighted Dips', 'Incline Dumbbell Press', 'Pike Push-up (Füße erhöht)', 'Cable Lateral Raise (Low)', 'Hollow Body Hold'],
+                sets_mev: [3,3,3,3,2], sets_mrv: [5,4,4,5,4]
+            },
+            {
+                name: 'Tag C — Legs',
+                groups: ['legs', 'core'],
+                exercises: ['Barbell Back Squat (Deep)', 'Romanian Deadlift', 'Bulgarian Split Squat', 'Standing Calf Raise (Barbell)', 'Barbell Rollout (Ab Wheel Ersatz)'],
+                sets_mev: [3,3,2,3,2], sets_mrv: [5,4,4,5,4]
+            }
+        ]
     }
 ];
 
@@ -1891,6 +1922,9 @@ let appData = {
 };
 
 let trainingTime = 50;
+let currentPlanSession = null;
+let currentPlanSessionIdx = -1;
+let planModeActive = false;
 let runTime = 30;
 let currentModalExId = null;
 let currentModalExName = null;
@@ -1924,7 +1958,7 @@ function initTrainingScreen() {
         const today = getToday();
 
         // Alle Pills zurücksetzen
-        const allGroups = ['back','legs','chest','shoulders','arms','stretching'];
+        const allGroups = ['back','legs','chest','shoulders','arms','core','stretching'];
         allGroups.forEach(g => {
             const cb = document.getElementById('focus' + g.charAt(0).toUpperCase() + g.slice(1));
             const pill = document.getElementById(g === 'stretching' ? 'fpill-stretch' : 'fpill-' + g);
@@ -1942,7 +1976,10 @@ function initTrainingScreen() {
             if (plan) {
                 // Welche Session heute? Basierend auf letzter Session im Plan
                 const completedSessions = active.completedSessions || [];
-                const nextSessionIdx = completedSessions.length % plan.sessions.length;
+                const lastDone = completedSessions[completedSessions.length - 1];
+                const nextSessionIdx = (lastDone && typeof lastDone.idx === 'number')
+                    ? (lastDone.idx + 1) % plan.sessions.length
+                    : completedSessions.length % plan.sessions.length;
                 const session = plan.sessions[nextSessionIdx];
 
                 // Meso-Woche berechnen
@@ -1977,6 +2014,7 @@ function initTrainingScreen() {
         }
 
         // Kein Plan aktiv → alle Pills leer, User wählt selbst
+        currentPlanSession = null; currentPlanSessionIdx = -1; planModeActive = false;
         if (banner) banner.style.display = 'none';
         const display = document.getElementById('workoutDisplay');
         if (display) display.innerHTML = `<div class="card"><div class="empty-card">
@@ -1993,9 +2031,11 @@ function loadPlanSession(sessionIdx) {
     const plan = MESO_PLANS.find(p => p.id === active.planId);
     if (!plan || !plan.sessions[sessionIdx]) return;
     const session = plan.sessions[sessionIdx];
+    currentPlanSession = session;
+    currentPlanSessionIdx = sessionIdx;
 
     // Pills setzen basierend auf Session-Gruppen
-    const allGroups = ['back','legs','chest','shoulders','arms','stretching'];
+    const allGroups = ['back','legs','chest','shoulders','arms','core','stretching'];
     allGroups.forEach(g => {
         const capKey = g.charAt(0).toUpperCase() + g.slice(1);
         const cb = document.getElementById('focus' + capKey);
@@ -2074,6 +2114,20 @@ const rpExercises = {
             tip: 'Kabel auf Augenhöhe, zur Stirn ziehen, Ellbogen hoch. Externe Rotation betonen.',
             focus: 'Hinterer Deltoid + Schultergesundheit',
             priority: 2
+        },
+        {
+            name: 'Weighted Chin-up',
+            sets: '3', reps: '6-10', rpe: '8', rest: '2-3min',
+            tip: 'Untergriff schulterbreit, Brust zur Stange. Zusatzgewicht per Gürtel/Weste oder Hantel zwischen den Füßen. Trainiert Lat und Bizeps stark mit.',
+            focus: 'Lat + Bizeps — vertikaler Zug',
+            priority: 2, myorep: false
+        },
+        {
+            name: 'Inverted Row (Langhantel am Rack)',
+            sets: '3', reps: '8-12', rpe: '7-8', rest: '90s',
+            tip: 'Stange im Rack auf Hüfthöhe, Körper bleibt gerade, Brust zur Stange ziehen. Mehr Last: Füße erhöhen oder Scheibe auf die Brust legen.',
+            focus: 'Mittlerer Rücken — horizontaler Zug',
+            priority: 2, myorep: false
         },
     ],
 
@@ -2202,6 +2256,13 @@ const rpExercises = {
             focus: 'Seitlicher Deltoid + Oberer Trapez',
             priority: 2
         },
+        {
+            name: 'Pike Push-up (Füße erhöht)',
+            sets: '3', reps: '6-12', rpe: '8', rest: '2min',
+            tip: 'Füße auf Bank, Hüfte hoch, Kopf zwischen den Armen Richtung Boden. Vorstufe zum Handstand-Push-up; steigern über höhere Fußposition oder Gewicht.',
+            focus: 'Vordere + seitliche Schulter — Compound',
+            priority: 2, myorep: false
+        },
     ],
 
     // ── BRUST: Dumbbell + Cable Fokus ────────────────────
@@ -2233,6 +2294,52 @@ const rpExercises = {
             tip: 'Kabel auf Schulterhöhe, Hände treffen sich vor der Brust. Langsame Negative für maximale Dehnung.',
             focus: 'Mittlere Brust — Isolation',
             priority: 2, myorep: true
+        },
+        {
+            name: 'Weighted Dips',
+            sets: '3-4', reps: '6-10', rpe: '8', rest: '2-3min',
+            tip: 'Oberkörper leicht nach vorn geneigt (mehr Brust), tief absenken bis Schulter auf Ellbogenhöhe. Zusatzgewicht per Gürtel, Weste oder Hantel zwischen den Füßen.',
+            focus: 'Untere Brust + Trizeps — Compound',
+            priority: 1, myorep: false
+        },
+        {
+            name: 'Weighted Push-up (Scheibe/Weste)',
+            sets: '3', reps: '8-15', rpe: '7-8', rest: '90s',
+            tip: 'Scheibe auf den oberen Rücken (Partner/Hilfe) oder Gewichtsweste. Brust berührt fast den Boden, Körper bleibt eine Linie.',
+            focus: 'Brust + Trizeps — Calisthenics',
+            priority: 2, myorep: false
+        },
+    ],
+
+    // ── CORE: Calisthenics-Basis, in jedem Training ───────
+    core: [
+        {
+            name: 'Hanging Leg Raise',
+            sets: '3', reps: '8-15', rpe: '8', rest: '90s',
+            tip: 'An der Stange hängen, Beine gestreckt bis Stangenhöhe heben, ohne zu schwingen. Steigern: Hantel zwischen den Füßen oder von angewinkelten zu gestreckten Beinen.',
+            focus: 'Unterer Bauch + Hüftbeuger',
+            priority: 1, myorep: false
+        },
+        {
+            name: 'Barbell Rollout (Ab Wheel Ersatz)',
+            sets: '3', reps: '6-12', rpe: '8', rest: '90s',
+            tip: 'Langhantel mit kleinen Scheiben, aus dem Knien ausrollen. Becken eingerollt, Po angespannt, Rücken hängt nicht durch.',
+            focus: 'Gerader Bauch — Anti-Extension',
+            priority: 1, myorep: false
+        },
+        {
+            name: 'Hollow Body Hold',
+            sets: '3', reps: '30-45s', rpe: '8', rest: '60s',
+            tip: 'Unterer Rücken bleibt am Boden, Arme über Kopf, gestreckte Beine knapp über dem Boden. Zu schwer: Knie anwinkeln.',
+            focus: 'Ganzer Rumpf — Calisthenics-Basis',
+            priority: 2, myorep: false
+        },
+        {
+            name: 'Cable Crunch (kniend)',
+            sets: '3', reps: '10-15', rpe: '7-8', rest: '60s',
+            tip: 'Seil am hohen Kabel, Rücken rundet sich, Ellbogen Richtung Oberschenkel. Hüfte bleibt ruhig. Last lässt sich fein steigern.',
+            focus: 'Gerader Bauch — progressiv belastbar',
+            priority: 2, myorep: false
         },
     ],
 
@@ -2452,6 +2559,78 @@ function calcStreak() {
 // ═══════════════════════════════════════════
 
 
+// ═══════════════════════════════════════════
+// PLAN-MODUS: Übungen + Sätze aus dem Mesozyklus
+// ═══════════════════════════════════════════
+function getActiveMesoWeek() {
+    const a = appData.activePlan;
+    if (!a) return null;
+    const daysDiff = Math.floor((new Date() - new Date(a.startDate)) / (1000*60*60*24));
+    const week = Math.min(Math.max(Math.floor(daysDiff / 7) + 1, 1), a.mesoWeeks);
+    return { week, total: a.mesoWeeks, isDeload: week === a.mesoWeeks, label: getMesoWeekLabel(week, a.mesoWeeks).label };
+}
+
+// Liefert {gruppe: [Übungsobjekte]} wenn die gewählten Pills zur geladenen Plan-Session passen, sonst null
+function getPlanModeSelection(focusGroups) {
+    const s = currentPlanSession;
+    if (!s || !appData.activePlan) return null;
+    const strengthSel = focusGroups.filter(g => g !== 'stretching');
+    if (strengthSel.length !== s.groups.length || !s.groups.every(g => strengthSel.includes(g))) return null;
+    const byGroup = {};
+    for (const name of s.exercises) {
+        for (const g of s.groups) {
+            const ex = (rpExercises[g] || []).find(e => e.name === name);
+            if (ex) { (byGroup[g] = byGroup[g] || []).push(ex); break; }
+        }
+    }
+    if (!s.groups.every(g => (byGroup[g] || []).length > 0)) return null;
+    return byGroup;
+}
+
+function getPlannedSetsFor(exName) {
+    if (!planModeActive || !currentPlanSession) return null;
+    const m = getActiveMesoWeek();
+    if (!m) return null;
+    const idx = currentPlanSession.exercises.indexOf(exName);
+    if (idx < 0) return null;
+    const sets = getSetsForWeek(currentPlanSession, m.week, m.total);
+    return sets[idx] != null ? sets[idx] : null;
+}
+
+// Satzanzahl kommt aus dem Mesozyklus, Gewicht/Wdh. weiter aus der RPE-Engine
+function applyMesoToRec(rec, exName) {
+    try {
+        const m = getActiveMesoWeek();
+        const planned = getPlannedSetsFor(exName);
+        if (!m || planned === null) return rec;
+        const out = Object.assign({}, rec, { sets: planned });
+        if (m.isDeload) {
+            out.weight = Math.round(((rec.weight || 0) * 0.6) / 2.5) * 2.5;
+            out.note = `🔵 Deload: Gewicht -40%, ${planned} Sätze, Technik im Fokus. ` + (rec.note || '');
+        } else {
+            out.note = `📋 Woche ${m.week} (${m.label}): ${planned} Sätze geplant. ` + (rec.note || '');
+        }
+        return out;
+    } catch(e) { return rec; }
+}
+
+function getRPRecommendation(exName, recovery) {
+    return applyMesoToRec(rpEngineRecommendation(exName, recovery), exName);
+}
+
+// Bereich einklappen sobald alle Übungen darin erledigt sind
+function collapseSectionIfDone(exId) {
+    try {
+        const card = document.getElementById('card-' + exId);
+        const sec = card && card.closest('.workout-section');
+        if (!sec) return;
+        const cards = sec.querySelectorAll('.ex-card');
+        if (cards.length > 0 && [...cards].every(c => c.classList.contains('done'))) {
+            setTimeout(() => autoCollapseSection(sec.id.replace('section-', '')), 600);
+        }
+    } catch(e) { console.error('collapseSectionIfDone:', e); }
+}
+
 function generateWorkout() {
     try {
         const today = getToday();
@@ -2460,12 +2639,13 @@ function generateWorkout() {
         const selectedChest = document.getElementById('focusChest')?.checked || false;
         const selectedShoulders = document.getElementById('focusShoulders')?.checked || false;
         const selectedArms = document.getElementById('focusArms')?.checked || false;
+        const selectedCore = document.getElementById('focusCore')?.checked || false;
         const selectedStretching = document.getElementById('focusStretching')?.checked || false;
 
         // Sync pill UI
         [
             ['fpill-back','focusBack'],['fpill-legs','focusLegs'],['fpill-chest','focusChest'],
-            ['fpill-shoulders','focusShoulders'],['fpill-arms','focusArms'],['fpill-stretch','focusStretching']
+            ['fpill-shoulders','focusShoulders'],['fpill-arms','focusArms'],['fpill-core','focusCore'],['fpill-stretch','focusStretching']
         ].forEach(([pid,cid]) => {
             const pill = document.getElementById(pid);
             const cb = document.getElementById(cid);
@@ -2478,12 +2658,20 @@ function generateWorkout() {
         if (selectedChest) focusGroups.push('chest');
         if (selectedShoulders) focusGroups.push('shoulders');
         if (selectedArms) focusGroups.push('arms');
+        if (selectedCore) focusGroups.push('core');
         if (selectedStretching) focusGroups.push('stretching');
 
         if (focusGroups.length === 0) {
             const disp = document.getElementById('workoutDisplay');
             if (disp) disp.innerHTML = '<div class="card"><div class="empty-card"><div class="empty-emoji">☝️</div><div class="empty-text">Wähle mindestens eine Muskelgruppe</div></div></div>';
             return;
+        }
+
+        // Plan-Modus: Übungen kommen aus der geladenen Plan-Session
+        const planSel = getPlanModeSelection(focusGroups);
+        planModeActive = !!planSel;
+        if (planSel) {
+            focusGroups = [...currentPlanSession.groups, ...(focusGroups.includes('stretching') ? ['stretching'] : [])];
         }
 
         // Meso-Woche bestimmen für Satzanzahl
@@ -2507,7 +2695,7 @@ function generateWorkout() {
 
         const labels = {
             back:'🔙 Rücken', legs:'🦵 Beine', chest:'🫁 Brust',
-            shoulders:'🏔️ Schultern', arms:'💪 Arme', stretching:'🧘 Stretching & Mobilität'
+            shoulders:'🏔️ Schultern', arms:'💪 Arme', core:'🔥 Core', stretching:'🧘 Stretching & Mobilität'
         };
 
         const makeSection = (sectionId, title, cardsHtml, collapsed=false) => `
@@ -2528,7 +2716,7 @@ function generateWorkout() {
             const { week, isDeload } = mesoWeekSets;
             const { label, color } = getMesoWeekLabel(week, active.mesoWeeks);
             html += `<div class="coaching-banner" style="border-left-color:${color};background:${color}15;">
-                📋 Woche ${week} — <strong style="color:${color};">${label}</strong>${isDeload ? ' · 50% Volumen heute' : ''}
+                📋 Woche ${week} — <strong style="color:${color};">${label}</strong>${isDeload ? ' · 50% Volumen heute' : ''}${planSel ? ' · ' + currentPlanSession.name : ''}
             </div>`;
         }
 
@@ -2545,10 +2733,10 @@ function generateWorkout() {
             const exList = rpExercises[group] || [];
             const count = group === 'stretching' ? stretchCount : exPerStrengthGroup;
             const sorted = group === 'stretching' ? exList : [...exList].sort((a,b)=>(a.priority||99)-(b.priority||99));
-            const selected = sorted.slice(0, count);
+            const selected = (planSel && planSel[group]) ? planSel[group] : sorted.slice(0, count);
             let note = '';
-            if (group === 'shoulders') note = '<div style="font-size:12px;color:var(--text2);margin-bottom:8px;">70-80% Fokus auf seitlichen Deltamuskel (RP)</div>';
-            if (group === 'chest') note = '<div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Stretch unter Last priorisieren (Flyes vor Press)</div>';
+            if (group === 'shoulders' && !planSel) note = '<div style="font-size:12px;color:var(--text2);margin-bottom:8px;">70-80% Fokus auf seitlichen Deltamuskel (RP)</div>';
+            if (group === 'chest' && !planSel) note = '<div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Stretch unter Last priorisieren (Flyes vor Press)</div>';
             if (mesoWeekSets?.isDeload && group !== 'stretching') note += '<div style="font-size:12px;color:var(--blue);margin-bottom:8px;">🔵 Deload: -40% Gewicht, 50% Sätze — Technik fokus</div>';
 
             const cards = selected.map((ex,i) => {
@@ -2627,8 +2815,10 @@ function renderExDB() {
     const groups = [
         { key: 'back',       label: '🔙 Rücken',    color: 'var(--accent)' },
         { key: 'legs',       label: '🦵 Beine',      color: 'var(--success)' },
+        { key: 'chest', label: '🫁 Brust', color: 'var(--blue)' },
         { key: 'shoulders',  label: '🏔️ Schultern',  color: 'var(--blue)' },
         { key: 'arms',       label: '💪 Arme',        color: 'var(--gold)' },
+        { key: 'core', label: '🔥 Core', color: 'var(--accent)' },
         { key: 'stretching', label: '🧘 Stretching',  color: 'var(--warning)' },
         { key: 'mobility',   label: '🔥 Warmup/Cooldown', color: 'var(--text2)' },
     ];
@@ -2763,7 +2953,7 @@ function skipRestTimer() {
     if (circleEl) circleEl.style.background = 'rgba(255,107,53,0.15)';
 }
 // ═══════════════════════════════════════════
-function getRPRecommendation(exName, recovery) {
+function rpEngineRecommendation(exName, recovery) {
     const history = appData.progressionHistory[exName] || [];
     if (history.length === 0) {
         return { sets: 2, weight: 0, reps: 10, note: 'Erster Eintrag — wähle ein Gewicht bei dem RPE ~7 ist (2 Wdh. Reserve).' };
@@ -3057,6 +3247,7 @@ function stFinish() {
     const card = document.getElementById('card-'+stCurrentExId);
     if (card) card.classList.add('done');
     stUpdateCardSummary();
+    collapseSectionIfDone(stCurrentExId);
 
     const avgRpe = (logged.reduce((s,e)=>s+(e.rpe||7),0)/logged.length).toFixed(1);
     closeSetTrackerModal();
@@ -3199,13 +3390,21 @@ Gib konkretes Coaching-Feedback (Deutsch, max 200 Wörter):
 
 function checkWorkoutComplete() {
     // Nur Kraft-Übungen zählen (nicht Warmup/Cooldown)
-    const allStrengthCards = document.querySelectorAll(
-        '#workoutDisplay .ex-card[id*="ex_back_"], #workoutDisplay .ex-card[id*="ex_legs_"], #workoutDisplay .ex-card[id*="ex_shoulders_"], #workoutDisplay .ex-card[id*="ex_arms_"], #workoutDisplay .ex-card[id*="ex_stretching_"]'
-    );
+    const allStrengthCards = document.querySelectorAll('#workoutDisplay .ex-card:not([id^="card-ex_warmup_"]):not([id^="card-ex_cool_"])');
     if (allStrengthCards.length === 0) return;
 
     const doneStrengthCards = [...allStrengthCards].filter(c => c.classList.contains('done'));
     if (doneStrengthCards.length < allStrengthCards.length) return;
+
+    // Plan-Session als erledigt merken (steuert Pull → Push → Legs Rotation)
+    if (planModeActive && appData.activePlan && currentPlanSessionIdx >= 0) {
+        const todayStr = getToday();
+        const doneList = appData.activePlan.completedSessions || (appData.activePlan.completedSessions = []);
+        if (!doneList.some(s => s && s.date === todayStr && s.idx === currentPlanSessionIdx)) {
+            doneList.push({ date: todayStr, idx: currentPlanSessionIdx });
+            localStorage.setItem('activePlan', JSON.stringify(appData.activePlan));
+        }
+    }
 
     // Alle Kraft-Übungen abgehakt!
     setTimeout(() => {
@@ -3220,7 +3419,7 @@ function checkWorkoutComplete() {
 
         // Sections einklappen
         setTimeout(() => {
-            ['warmup','back','legs','chest','shoulders','arms','stretching','cooldown'].forEach(s => autoCollapseSection(s));
+            document.querySelectorAll('#workoutDisplay .workout-section').forEach(sec => autoCollapseSection(sec.id.replace('section-', '')));
         }, 800);
 
         // Abschluss-Card
@@ -3265,6 +3464,7 @@ function toggleEx(exId, exName) {
         localStorage.setItem('completedExercises', JSON.stringify(appData.completedExercises));
         const card = document.getElementById('card-'+exId);
         if (card) card.classList.toggle('done', done);
+        if (done) collapseSectionIfDone(exId);
     } catch(e) { console.error('toggleEx:', e); }
 }
 
@@ -3390,7 +3590,7 @@ function openSwapModal(exId, exName, group) {
         currentSwapExId = exId;
         currentSwapGroup = group;
 
-        const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', shoulders:'🏔️ Schultern', arms:'💪 Arme', stretching:'🧘 Stretching' };
+        const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', shoulders:'🏔️ Schultern', arms:'💪 Arme', core:'🔥 Core', stretching:'🧘 Stretching' };
         const subEl = document.getElementById('swapModalSub');
         if (subEl) subEl.textContent = `Ersatz für: ${exName} (${groupLabels[group] || group})`;
 
@@ -3810,9 +4010,9 @@ function renderAddExList() {
     const el = document.getElementById('addExList');
     if (!el) return;
 
-    const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', chest:'🫁 Brust', shoulders:'🏔️ Schultern', arms:'💪 Arme', stretching:'🧘 Stretching', mobility:'🔥 Warmup' };
+    const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', chest:'🫁 Brust', shoulders:'🏔️ Schultern', arms:'💪 Arme', core:'🔥 Core', stretching:'🧘 Stretching', mobility:'🔥 Warmup' };
     const groups = addExCurrentFilter === 'all'
-        ? ['back','legs','chest','shoulders','arms','stretching']
+        ? ['back','legs','chest','shoulders','arms','core','stretching']
         : [addExCurrentFilter];
 
     el.innerHTML = groups.map(group => {
@@ -3848,7 +4048,7 @@ function addExerciseToWorkout(group, exName) {
     if (!sectionBody) {
         // Section existiert nicht → erstelle sie
         const display = document.getElementById('workoutDisplay');
-        const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', chest:'🫁 Brust', shoulders:'🏔️ Schultern', arms:'💪 Arme', stretching:'🧘 Stretching' };
+        const groupLabels = { back:'🔙 Rücken', legs:'🦵 Beine', chest:'🫁 Brust', shoulders:'🏔️ Schultern', arms:'💪 Arme', core:'🔥 Core', stretching:'🧘 Stretching' };
         const newSection = document.createElement('div');
         newSection.className = 'workout-section';
         newSection.id = `section-${group}`;
@@ -4516,7 +4716,8 @@ function getSetsForWeek(session, weekNum, totalMesoWeeks) {
     if (weekNum === totalMesoWeeks) {
         return session.sets_mev.map(s => Math.max(1, Math.round(s * 0.5)));
     }
-    const { pct } = getMesoWeekLabel(weekNum, totalMesoWeeks);
+    const buildWeeks = Math.max(1, totalMesoWeeks - 1);
+    const pct = buildWeeks > 1 ? (weekNum - 1) / (buildWeeks - 1) : 1;
     return session.sets_mev.map((mev, i) => {
         const mrv = session.sets_mrv[i];
         return Math.round(mev + (mrv - mev) * pct);
@@ -4662,6 +4863,7 @@ function renderPlanWeeks(plan) {
 }
 
 function activatePlan() {
+    currentPlanSession = null; currentPlanSessionIdx = -1; planModeActive = false;
     const plan = MESO_PLANS.find(p => p.id === currentPlanDetailId);
     if (!plan) return;
     appData.activePlan = {
